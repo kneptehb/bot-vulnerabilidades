@@ -381,7 +381,7 @@ def nvd_text(cve):
 def nvd_product(cve):
     source, text = cve.get("sourceIdentifier", ""), nvd_text(cve)
     if source == "secure@microsoft.com":
-        m = re.search(r"windows|win32k|office|word|excel|outlook|powerpoint|exchange|sharepoint|sql server|azure"
+        m = re.search(r"sharepoint|exchange|sql server", text, re.I) or re.search(r"windows|win32k|office|word|excel|outlook|powerpoint|exchange|sharepoint|sql server|azure"
                       r"|active directory|edge", text, re.I)
         return f"Microsoft {m[0]}" if m else "Microsoft"
     # tira o emoji do nome: "📊 Zabbix" vira "Zabbix"
