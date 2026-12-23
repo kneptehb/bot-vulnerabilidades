@@ -87,10 +87,25 @@ def reply_chat_ids(token, wait=180):
 
 
 def announce_new_channels(token, chats):
-    """Avisa só o dono quando o bot entra em um canal ou grupo; nada é liberado sozinho."""
+    """Avisa só o dono quando o bot entra em um canal ou grupo; nada é liberado sozinho.
+
+    Uma publicação no canal (ou /usar do dono, em grupo) repete o aviso; /sair faz o bot sair.
+    """
     updates = telegram(token, "getUpdates")
-    found = {}
+    found, leave = {}, {}
     for u in updates:
+        post = u.get("channel_post")  # em canal, só administradores publicam
+        msg = u.get("message")
+        if not post and msg and msg["chat"]["type"] != "private" and str(msg.get("from", {}).get("id")) == chats[0]:
+            post = msg if re.match(r"/(usar|sair)\b", msg.get("text", "")) else None
+        if post:
+            i, title = str(post["chat"]["id"]), post["chat"].get("title", "")
+            if re.match(r"/sair\b", post.get("text", "")):
+                leave[i] = title
+                found.pop(i, None)
+            else:
+                found[i] = title
+                leave.pop(i, None)
         change = u.get("my_chat_member")
         if change and change["chat"]["type"] != "private":
             if change["new_chat_member"]["status"] in ("administrator", "member"):
@@ -100,12 +115,15 @@ def announce_new_channels(token, chats):
     new = {i: title for i, title in found.items() if i not in chats}
     for i, title in new.items():
         telegram(token, "sendMessage", chat_id=chats[0],
-                 text=f"Fui adicionado a: {title}\n\nSe foi você, troque o segredo TELEGRAM_CHAT_ID no GitHub "
+                 text=f"Encontrei: {title}\n\nSe foi você, troque o segredo TELEGRAM_CHAT_ID no GitHub "
                       f"pelo texto da próxima mensagem. Se não foi, ignore.")
         telegram(token, "sendMessage", chat_id=chats[0], text=",".join(chats + [i]))
+    for i, title in leave.items():
+        telegram(token, "leaveChat", chat_id=i)
+        telegram(token, "sendMessage", chat_id=chats[0], text=f"Saí de: {title}")
     if updates:  # confirma a leitura para não avisar de novo
         telegram(token, "getUpdates", offset=updates[-1]["update_id"] + 1)
-    print(f"{len(new)} canal(is) novo(s) encontrado(s).")
+    print(f"{len(new)} canal(is) novo(s) encontrado(s), saí de {len(leave)}.")
 
 
 def fetch_kev():
