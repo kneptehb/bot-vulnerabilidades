@@ -1,0 +1,36 @@
+# Salve no GitHub como: .github/workflows/alertas.yml
+name: Alertas de vulnerabilidades
+
+on:
+  schedule:
+    - cron: "17 * * * *" # de hora em hora
+  workflow_dispatch: # botão para executar na hora
+
+permissions:
+  contents: write
+
+concurrency:
+  group: alertas
+
+jobs:
+  avisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Buscar e enviar alertas
+        run: python3 bot.py
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+      - name: Guardar o que já foi enviado
+        if: always()
+        run: |
+          [ -f estado.json ] || exit 0
+          git add estado.json
+          git diff --cached --quiet && exit 0
+          git config user.name "bot-alertas"
+          git config user.email "bot-alertas@users.noreply.github.com"
+          git commit -m "Atualiza alertas enviados"
+          git push
