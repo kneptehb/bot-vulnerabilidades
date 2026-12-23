@@ -57,14 +57,15 @@ Monitora fontes oficiais de segurança e avisa no Telegram quando surge uma falh
 
 ```mermaid
 flowchart LR
-    A[Fontes oficiais] --> B[GitHub Actions]
+    T[cron-job.org<br>a cada 30 min] --> B[GitHub Actions]
+    A[Fontes oficiais] --> B
     B --> C{É nova e<br>importante?}
     C -- Sim --> D[Telegram<br>privado e canal]
     C -- Não --> E[Ignora]
     D --> F[estado.json<br>evita repetição]
 ```
 
-- A busca é programada para cada 30 minutos.
+- O [cron-job.org](https://cron-job.org) inicia a busca a cada 30 minutos, pela API do GitHub.
 - Cada alerta é enviado uma única vez.
 - Falhas altas do mesmo sistema chegam juntas, em um resumo.
 - Se um canal estiver fora do ar, os alertas ficam guardados para a rodada seguinte.
@@ -82,6 +83,7 @@ flowchart LR
    | `NVD_API_KEY` | Não | Chave da NVD, para consultas mais rápidas |
 
 3. Em **Actions › Alertas de vulnerabilidades**, clique em **Run workflow**.
+4. Para rodar sozinho, crie no cron-job.org uma tarefa a cada 30 minutos: `POST` para `/repos/kneptehb/bot-vulnerabilidades/actions/workflows/alertas.yml/dispatches`, em `api.github.com`, com o corpo `{"ref":"main"}` e uma chave do GitHub limitada a este repositório, com a permissão **Actions: Read and write**.
 
 > [!WARNING]
 > Nunca grave o token no código. Se ele vazar, gere outro com `/revoke` no BotFather e atualize o segredo.
@@ -108,7 +110,7 @@ flowchart LR
 | Arquivo | Função |
 |---|---|
 | `bot.py` | Busca, filtra, monta e envia os alertas |
-| `.github/workflows/alertas.yml` | Agenda e executa o bot |
+| `.github/workflows/alertas.yml` | Executa o bot no GitHub Actions |
 | `estado.json` | Memória do que já foi enviado; não edite nem apague |
 
 ## Limitações

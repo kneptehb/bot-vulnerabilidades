@@ -1,9 +1,8 @@
 name: Alertas de vulnerabilidades
 
 on:
-  schedule:
-    - cron: "13,43 * * * *" # a cada 30 minutos
-  workflow_dispatch: # botão para executar na hora
+  # Quem dá a partida a cada 30 minutos é o cron-job.org, pela API do GitHub.
+  workflow_dispatch: # também é o botão para executar na hora
     inputs:
       reenviar:
         description: Quantas das últimas falhas exploradas enviar de novo
