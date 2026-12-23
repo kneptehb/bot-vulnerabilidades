@@ -3,7 +3,7 @@ name: Alertas de vulnerabilidades
 
 on:
   schedule:
-    - cron: "43 * * * *" # de hora em hora, fora dos minutos mais disputados
+    - cron: "13,43 * * * *" # a cada 30 minutos
   workflow_dispatch: # botão para executar na hora
     inputs:
       reenviar:
