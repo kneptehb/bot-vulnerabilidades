@@ -6,7 +6,8 @@ Fontes:
 
 Usa só a biblioteca padrão do Python. Variáveis de ambiente:
   TELEGRAM_TOKEN    token dado pelo @BotFather (obrigatório)
-  TELEGRAM_CHAT_ID  número do seu chat (sem ele, o bot responde ao /start com o número)
+  TELEGRAM_CHAT_ID  número do seu chat (sem ele, o bot responde ao /start com o número).
+                    Aceita vários, separados por vírgula: o primeiro é o dono, os outros são canais.
   NVD_API_KEY       opcional
 """
 import html
@@ -83,6 +84,28 @@ def reply_chat_ids(token, wait=180):
     print(f"Respondi a {len(chats)} conversa(s).")
     if not chats:
         sys.exit(f"Ninguém mandou /start para https://t.me/{name}. Mande e execute de novo.")
+
+
+def announce_new_channels(token, chats):
+    """Avisa só o dono quando o bot entra em um canal ou grupo; nada é liberado sozinho."""
+    updates = telegram(token, "getUpdates")
+    found = {}
+    for u in updates:
+        change = u.get("my_chat_member")
+        if change and change["chat"]["type"] != "private":
+            if change["new_chat_member"]["status"] in ("administrator", "member"):
+                found[str(change["chat"]["id"])] = change["chat"].get("title", "")
+            else:
+                found.pop(str(change["chat"]["id"]), None)
+    new = {i: title for i, title in found.items() if i not in chats}
+    for i, title in new.items():
+        telegram(token, "sendMessage", chat_id=chats[0],
+                 text=f"Fui adicionado a: {title}\n\nSe foi você, troque o segredo TELEGRAM_CHAT_ID no GitHub "
+                      f"pelo texto da próxima mensagem. Se não foi, ignore.")
+        telegram(token, "sendMessage", chat_id=chats[0], text=",".join(chats + [i]))
+    if updates:  # confirma a leitura para não avisar de novo
+        telegram(token, "getUpdates", offset=updates[-1]["update_id"] + 1)
+    print(f"{len(new)} canal(is) novo(s) encontrado(s).")
 
 
 def fetch_kev():
@@ -241,11 +264,15 @@ def nvd_message(cve):
 
 def main():
     token = os.environ.get("TELEGRAM_TOKEN", "").strip()
-    chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    chats = [c.strip() for c in os.environ.get("TELEGRAM_CHAT_ID", "").split(",") if c.strip()]
     if not token:
         sys.exit("Falta configurar o segredo TELEGRAM_TOKEN.")
-    if not chat:
+    if not chats:
         return reply_chat_ids(token)
+    try:
+        announce_new_channels(token, chats)
+    except Exception as e:
+        print("Aviso, não consegui procurar canais novos:", e)
 
     now = datetime.now(timezone.utc)
     first = not STATE_FILE.exists()
@@ -287,11 +314,19 @@ def main():
     except Exception as e:
         failures.append(f"NVD: {e}")
 
-    sent = 0
+    sent, broken = 0, {}
     try:
         for key, text in queue[:MAX_PER_RUN]:
-            telegram(token, "sendMessage", chat_id=chat, text=text, parse_mode="HTML",
-                     disable_web_page_preview="true")
+            for i, chat in enumerate(chats):
+                if chat in broken:
+                    continue
+                try:
+                    telegram(token, "sendMessage", chat_id=chat, text=text, parse_mode="HTML",
+                             disable_web_page_preview="true")
+                except Exception as e:
+                    if i == 0:
+                        raise
+                    broken[chat] = str(e)  # um canal com problema não impede os outros
             seen.add(key)
             sent += 1
             time.sleep(1.1)
@@ -307,7 +342,11 @@ def main():
     print(f"{sent} alerta(s) enviado(s), {len(queue) - sent} na fila.")
     for f in failures:
         print("Aviso, fonte indisponível:", f)
-    if len(failures) == 2:
+    if broken:
+        telegram(token, "sendMessage", chat_id=chats[0],
+                 text="⚠️ Não consegui enviar para:\n" + "\n".join(f"{c}: {e}" for c, e in broken.items()))
+        print(f"{len(broken)} destino(s) com falha.")
+    if len(failures) == 2 or broken:
         sys.exit(1)
 
 
