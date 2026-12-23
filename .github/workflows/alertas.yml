@@ -1,4 +1,3 @@
-# Salve no GitHub como: .github/workflows/alertas.yml
 name: Alertas de vulnerabilidades
 
 on:
