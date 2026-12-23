@@ -68,14 +68,21 @@ def telegram(token, method, **params):
     raise RuntimeError("Telegram pediu para esperar várias vezes seguidas")
 
 
-def reply_chat_ids(token):
-    chats = {u["message"]["chat"]["id"] for u in telegram(token, "getUpdates") if "message" in u}
+def reply_chat_ids(token, wait=180):
+    name = telegram(token, "getMe")["username"]
+    print(f"TELEGRAM_CHAT_ID não configurado. Este token é do bot https://t.me/{name}", flush=True)
+    chats, offset, end = set(), 0, time.time() + wait
+    while not chats and time.time() < end:
+        updates = telegram(token, "getUpdates", offset=offset, timeout=30)
+        chats = {u["message"]["chat"]["id"] for u in updates if "message" in u}
+        if updates:
+            offset = updates[-1]["update_id"] + 1
     for chat in chats:
         telegram(token, "sendMessage", chat_id=chat,
                  text=f"Seu TELEGRAM_CHAT_ID é {chat}. Salve esse número nos segredos do GitHub.")
-    print(f"TELEGRAM_CHAT_ID não configurado. Respondi a {len(chats)} conversa(s).")
+    print(f"Respondi a {len(chats)} conversa(s).")
     if not chats:
-        print("Mande /start para o seu bot e execute de novo.")
+        sys.exit(f"Ninguém mandou /start para https://t.me/{name}. Mande e execute de novo.")
 
 
 def fetch_kev():
