@@ -2,7 +2,8 @@
 
 Fontes:
   1. CISA KEV: falhas com exploração confirmada, de qualquer fabricante.
-  2. NVD: falhas críticas (CVSS 3.x a partir de 9.0) de Windows, Linux, Apple e Android.
+  2. NVD: falhas críticas (nota 9 ou mais) dos produtos em PLATFORMS e, para os
+     produtos em WATCHED, também as altas (nota 7 ou mais).
 
 Usa só a biblioteca padrão do Python. Variáveis de ambiente:
   TELEGRAM_TOKEN    token dado pelo @BotFather (obrigatório)
@@ -30,23 +31,51 @@ KEV_URLS = [
 NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 FIRST_RUN_DAYS = 2     # na estreia, envia as exploradas dos últimos 2 dias
 MAX_NVD_AGE_DAYS = 30  # ignora CVEs antigas que só foram reeditadas
-MAX_PER_RUN = 25       # o restante sai na próxima execução
+MAX_PER_RUN = 40       # o restante sai na próxima execução
 
+# Produtos acompanhados de perto: falhas altas e críticas.
+WATCHED = [
+    ("📊 Zabbix", r"\bzabbix\b"),
+    ("📊 Datadog", r"\bdatadog\b"),
+    ("🦅 CrowdStrike", r"\bcrowdstrike\b|\bfalcon sensor\b"),
+    ("🛡 Kaspersky", r"\bkaspersky\b"),
+    ("🖨 Zebra", r"\bzebra (technologies|printers?|scanners?|designer|browser print|setup|z[tdqe]\d)|\bzebradesigner"),
+    ("🌐 Microsoft IIS", r"\bIIS\b|\binternet information serv"),
+]
+# Demais produtos: só falhas críticas. Vale o que aparecer primeiro no texto.
 PLATFORMS = [
     ("🍎 Apple", r"\b(apple|ios|ipados|macos|iphone|ipad|watchos|tvos|visionos)\b"),
-    ("🤖 Android", r"\bandroid\b"),
-    ("🪟 Windows", r"\b(windows|microsoft)\b"),
-    ("🐧 Linux", r"\b(linux|ubuntu|debian|red hat|fedora|suse)\b"),
+    ("🤖 Android", r"\b(android|samsung mobile|qualcomm)\b"),
+    ("🪟 Microsoft", r"\b(windows|microsoft|exchange server|sharepoint|active directory)\b"),
+    ("🐧 Linux", r"\b(linux|ubuntu|debian|red hat|fedora|suse|openssh|openssl|systemd|glibc)\b"),
+    ("🧭 Navegadores", r"\b(google chrome|chromium|firefox|thunderbird|microsoft edge)\b"),
+    ("🛡 Segurança", r"\b(sentinelone|sophos|trend micro|eset|bitdefender|mcafee|trellix|symantec|avast|malwarebytes"
+                    r"|tenable|nessus|qualys|rapid7|wazuh|splunk|okta|cyberark|beyondtrust|keycloak|bitwarden|1password|lastpass)\b"),
+    ("🔌 Redes e VPN", r"\b(cisco|fortinet|forti\w+|palo alto networks|pan-os|check point|sonicwall|juniper|junos"
+                      r"|mikrotik|routeros|ubiquiti|unifi|citrix|netscaler|ivanti|f5|big-ip|aruba|zyxel|tp-link|d-link"
+                      r"|netgear|asus|huawei|zte|intelbras|pfsense|opnsense|openvpn|wireguard)\b"),
+    ("☁️ Servidores e nuvem", r"\b(vmware|vcenter|esxi|proxmox|hyper-v|docker|kubernetes|openshift|rancher|nginx|apache|tomcat"
+                             r"|oracle|weblogic|sap|postgresql|mysql|mariadb|mongodb|redis|elasticsearch|kibana|grafana"
+                             r"|prometheus|jenkins|gitlab|github|bitbucket|jira|confluence|ansible|terraform|hashicorp"
+                             r"|veeam|acronis|commvault|veritas|solarwinds|manageengine|nagios|prtg|n-able|connectwise"
+                             r"|teamviewer|anydesk|screenconnect|cpanel|plesk|webmin|amazon|aws|azure|google cloud|cloudflare"
+                             r"|servicenow|salesforce|dell|hpe|lenovo|ibm|synology|qnap|totvs)\b"),
+    ("🧩 Sites e programação", r"\b(wordpress|woocommerce|elementor|drupal|joomla|magento|adobe|php|laravel|node\.js|next\.js"
+                              r"|react|spring|django|java)\b"),
+    ("💬 Apps e escritório", r"\b(whatsapp|telegram|signal messenger|zoom|slack|discord|libreoffice|7-zip|winrar|zimbra|roundcube|mitel)\b"),
 ]
+
+
+def watched(text):
+    return next((name for name, pattern in WATCHED if re.search(pattern, text, re.I)), None)
 
 
 def platform(text):
     # "Cisco IOS" é sistema de roteador, não de iPhone.
     text = re.sub(r"cisco ios( xe| xr)?|\bios x[er]\b", "cisco", text, flags=re.I)
-    for name, pattern in PLATFORMS:
-        if re.search(pattern, text, re.I):
-            return name
-    return None
+    found = [(m.start(), i, name) for i, (name, pattern) in enumerate(PLATFORMS)
+             if (m := re.search(pattern, text, re.I))]
+    return watched(text) or (min(found)[2] if found else None)
 
 
 def get_json(url, headers=None, timeout=60):
@@ -157,19 +186,30 @@ def fetch_kev():
 
 
 def fetch_nvd(start, end):
+    """Busca altas e críticas nas notas CVSS 3 e 4 (uma consulta para cada)."""
     fmt = "%Y-%m-%dT%H:%M:%S.000Z"
     key = os.environ.get("NVD_API_KEY")
-    items, index = [], 0
-    while True:
-        query = urllib.parse.urlencode({
-            "lastModStartDate": start.strftime(fmt), "lastModEndDate": end.strftime(fmt),
-            "cvssV3Severity": "CRITICAL", "startIndex": index})
-        page = get_json(f"{NVD_URL}?{query}", {"apiKey": key} if key else None)
-        items += [v["cve"] for v in page["vulnerabilities"]]
-        index += page["resultsPerPage"]
-        if not page["resultsPerPage"] or index >= page["totalResults"]:
-            return items
-        time.sleep(6)
+    items = {}
+    for version in ("V3", "V4"):
+        for severity in ("CRITICAL", "HIGH"):
+            index = 0
+            while True:
+                query = urllib.parse.urlencode({
+                    "lastModStartDate": start.strftime(fmt), "lastModEndDate": end.strftime(fmt),
+                    f"cvss{version}Severity": severity, "startIndex": index})
+                page = get_json(f"{NVD_URL}?{query}", {"apiKey": key} if key else None)
+                items.update((v["cve"]["id"], v["cve"]) for v in page["vulnerabilities"])
+                index += page["resultsPerPage"]
+                time.sleep(6)  # limite de consultas da NVD
+                if not page["resultsPerPage"] or index >= page["totalResults"]:
+                    break
+    return list(items.values())
+
+
+def nvd_score(cve):
+    metrics = cve.get("metrics", {})
+    return max((m["cvssData"]["baseScore"] for k in ("cvssMetricV31", "cvssMetricV30", "cvssMetricV40")
+                for m in metrics.get(k, [])), default=0)
 
 
 def cut(text, size=500):
@@ -182,6 +222,29 @@ def br_date(iso):
 
 # Passos para resolver. A primeira regra que combinar com "fabricante produto" vence.
 STEPS = [
+    (r"^zabbix", [
+        "Faça backup do banco de dados do Zabbix.",
+        "Atualize servidor, interface web, proxies e agentes para a versão corrigida da sua linha.",
+        "Não deixe a interface web aberta para a internet."]),
+    (r"^datadog", [
+        "Veja a versão instalada: <code>datadog-agent version</code>",
+        "Atualize o Datadog Agent do mesmo jeito que ele foi instalado (pacote, instalador ou contêiner).",
+        "Reinicie o agente e confira no painel se ele voltou a reportar."]),
+    (r"^crowdstrike", [
+        "No console do Falcon, confira a versão do sensor em cada máquina.",
+        "Ajuste a política de atualização do sensor para a versão corrigida.",
+        "Teste em poucas máquinas antes de liberar para todas."]),
+    (r"^kaspersky", [
+        "Em casa: abra o Kaspersky, rode a atualização e reinicie o computador.",
+        "Na empresa: distribua a versão corrigida pelo Kaspersky Security Center."]),
+    (r"^zebra", [
+        "Veja o modelo e a versão do firmware ou do programa.",
+        "Baixe a atualização só no site oficial da Zebra.",
+        "Mantenha impressoras e coletores fora da internet, em rede separada."]),
+    (r"^microsoft (iis|internet information)", [
+        "É servidor web: avise quem cuida da TI e faça backup.",
+        "Rode o Windows Update no servidor e reinicie.",
+        "Se o servidor não hospeda sites, remova a função IIS."]),
     (r"^apple\b", [
         "iPhone ou iPad: Ajustes › Geral › Atualização de Software.",
         "Mac: Ajustes do Sistema › Geral › Atualização de Software.",
@@ -281,7 +344,9 @@ def nvd_product(cve):
         m = re.search(r"windows|win32k|office|word|excel|outlook|powerpoint|exchange|sharepoint|sql server|azure"
                       r"|active directory|edge", text, re.I)
         return f"Microsoft {m[0]}" if m else "Microsoft"
-    return CNA.get(source, "")  # programa de terceiros: passos gerais
+    # tira o emoji do nome: "📊 Zabbix" vira "Zabbix"
+    name = (watched(text) or "").partition(" ")[2]
+    return name or CNA.get(source, "")  # programa de terceiros: passos gerais
 
 
 def nvd_links(cve):
@@ -291,10 +356,10 @@ def nvd_links(cve):
 
 
 def nvd_message(cve):
-    metrics = cve.get("metrics", {})
-    scores = [m["cvssData"]["baseScore"] for k in ("cvssMetricV31", "cvssMetricV30") for m in metrics.get(k, [])]
-    return "\n".join([f"🔴 <b>CRÍTICA</b> | {platform(nvd_text(cve))}",
-                      f"<b>{cve['id']}</b>, nota {max(scores, default='?')} de 10", "",
+    score = nvd_score(cve)
+    level = "🔴 <b>CRÍTICA</b>" if score >= 9 else "🟠 <b>ALTA</b>"
+    return "\n".join([f"{level} | {platform(nvd_text(cve))}",
+                      f"<b>{cve['id']}</b>, nota {score} de 10", "",
                       html.escape(cut(nvd_text(cve))),
                       *solution(nvd_product(cve), nvd_links(cve)), "",
                       f"🔎 https://nvd.nist.gov/vuln/detail/{cve['id']}"])
@@ -313,8 +378,10 @@ def main():
     state = {"vistas": [], "nvd_desde": None} if first else json.loads(STATE_FILE.read_text())
     state.setdefault("canais", [])
     chats += [c for c in state["canais"] if c not in chats]
+    simulate = os.environ.get("SIMULAR") == "true"
     try:
-        announce_new_channels(token, chats, state)
+        if not simulate:  # senão leria e descartaria os comandos
+            announce_new_channels(token, chats, state)
     except Exception as e:
         print("Aviso, não consegui procurar canais novos:", e)
     seen = set(state["vistas"])
@@ -323,11 +390,15 @@ def main():
     try:
         limit = (now - timedelta(days=FIRST_RUN_DAYS)).date().isoformat()
         catalog = sorted(fetch_kev(), key=lambda v: v["dateAdded"])
-        again = int(os.environ.get("REENVIAR") or 0)
+        again, days = (int(os.environ.get(k) or 0) for k in ("REENVIAR", "REENVIAR_DIAS"))
         resend = {v["cveID"] for v in catalog[-again:]} if again > 0 else set()
+        if days > 0:
+            start = (now - timedelta(days=days)).date().isoformat()
+            resend |= {v["cveID"] for v in catalog if v["dateAdded"] >= start}
+        seen -= {"kev:" + i for i in resend}  # o que passar do limite sai na próxima rodada
         for v in catalog:
             key = "kev:" + v["cveID"]
-            if key in seen and v["cveID"] not in resend:
+            if key in seen:
                 continue
             if first and v["dateAdded"] < limit:
                 seen.add(key)
@@ -341,19 +412,28 @@ def main():
     nvd_ok = False
     try:
         since = datetime.fromisoformat(state["nvd_desde"]) if state["nvd_desde"] else now - timedelta(days=1)
+        if days > 0:  # também relê a NVD do período
+            since = min(since, now - timedelta(days=days))
+            state["nvd_desde"] = since.isoformat()
         since = max(since, now - timedelta(days=100))  # a NVD aceita no máximo 120 dias
         exploited = seen | {k for k, _ in queue}
         oldest = (now - timedelta(days=MAX_NVD_AGE_DAYS)).date().isoformat()
         for cve in fetch_nvd(since, now):
             key = "nvd:" + cve["id"]
+            text = nvd_text(cve)
             if (key in seen or "kev:" + cve["id"] in exploited or cve["published"][:10] < oldest
-                    or cve.get("vulnStatus") == "Rejected" or not platform(nvd_text(cve))):
+                    or cve.get("vulnStatus") == "Rejected" or not (platform(text) if nvd_score(cve) >= 9 else watched(text))):
                 continue
             queue.append((key, nvd_message(cve)))
         nvd_ok = True
     except Exception as e:
         failures.append(f"NVD: {e}")
 
+    if simulate:
+        for key, text in queue:
+            head = re.sub("<[^>]+>", "", text).split("\n")
+            print("SIMULAÇÃO", key, head[0], "|", head[1])
+        return print(f"Simulação: {len(queue)} alerta(s), nada enviado. Avisos: {failures}")
     sent, broken = 0, {}
     try:
         for key, text in queue[:MAX_PER_RUN]:
@@ -369,7 +449,7 @@ def main():
                     broken[chat] = str(e)  # um canal com problema não impede os outros
             seen.add(key)
             sent += 1
-            time.sleep(1.1)
+            time.sleep(3.1)  # o Telegram limita as mensagens por minuto em cada canal
     finally:
         # Só avança a data da NVD se tudo saiu; assim nada se perde.
         if nvd_ok and sent == len(queue):
