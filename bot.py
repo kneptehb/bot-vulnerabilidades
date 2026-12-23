@@ -86,13 +86,20 @@ def reply_chat_ids(token, wait=180):
         sys.exit(f"Ninguém mandou /start para https://t.me/{name}. Mande e execute de novo.")
 
 
-def announce_new_channels(token, chats):
+def is_owner(token, chat, owner):
+    try:
+        return telegram(token, "getChatMember", chat_id=chat, user_id=owner)["status"] == "creator"
+    except Exception:
+        return False
+
+
+def announce_new_channels(token, chats, state):
     """Avisa só o dono quando o bot entra em um canal ou grupo; nada é liberado sozinho.
 
-    Uma publicação no canal (ou /usar do dono, em grupo) repete o aviso; /sair faz o bot sair.
+    /usar ativa o canal, se o dono do bot for o criador dele; /sair faz o bot sair.
     """
     updates = telegram(token, "getUpdates")
-    found, leave = {}, {}
+    found, leave, use = {}, {}, {}
     for u in updates:
         post = u.get("channel_post")  # em canal, só administradores publicam
         msg = u.get("message")
@@ -103,23 +110,36 @@ def announce_new_channels(token, chats):
             if re.match(r"/sair\b", post.get("text", "")):
                 leave[i] = title
                 found.pop(i, None)
+                use.pop(i, None)
             else:
                 found[i] = title
                 leave.pop(i, None)
+                if re.match(r"/usar\b", post.get("text", "")):
+                    use[i] = title
         change = u.get("my_chat_member")
         if change and change["chat"]["type"] != "private":
             if change["new_chat_member"]["status"] in ("administrator", "member"):
                 found[str(change["chat"]["id"])] = change["chat"].get("title", "")
             else:
                 found.pop(str(change["chat"]["id"]), None)
+    for i, title in use.items():
+        if i not in chats and is_owner(token, i, chats[0]):
+            telegram(token, "sendMessage", chat_id=i,
+                     text="✅ Canal ativado! Os alertas de vulnerabilidades vão chegar aqui.")
+            telegram(token, "sendMessage", chat_id=chats[0], text=f"✅ Ativei os alertas em: {title}")
+            state["canais"].append(i)
+            chats.append(i)
+            print("Canal ativado.")
     new = {i: title for i, title in found.items() if i not in chats}
     for i, title in new.items():
         telegram(token, "sendMessage", chat_id=chats[0],
-                 text=f"Encontrei: {title}\n\nSe foi você, troque o segredo TELEGRAM_CHAT_ID no GitHub "
-                      f"pelo texto da próxima mensagem. Se não foi, ignore.")
-        telegram(token, "sendMessage", chat_id=chats[0], text=",".join(chats + [i]))
+                 text=f"Encontrei: {title}\n\nPara receber alertas lá, publique /usar no canal. "
+                      f"Só funciona se você for o criador dele. Se não reconhece esse nome, ignore.")
     for i, title in leave.items():
         telegram(token, "leaveChat", chat_id=i)
+        state["canais"] = [c for c in state["canais"] if c != i]
+        if i in chats[1:]:
+            chats.remove(i)
         telegram(token, "sendMessage", chat_id=chats[0], text=f"Saí de: {title}")
     if updates:  # confirma a leitura para não avisar de novo
         telegram(token, "getUpdates", offset=updates[-1]["update_id"] + 1)
@@ -287,14 +307,16 @@ def main():
         sys.exit("Falta configurar o segredo TELEGRAM_TOKEN.")
     if not chats:
         return reply_chat_ids(token)
-    try:
-        announce_new_channels(token, chats)
-    except Exception as e:
-        print("Aviso, não consegui procurar canais novos:", e)
 
     now = datetime.now(timezone.utc)
     first = not STATE_FILE.exists()
     state = {"vistas": [], "nvd_desde": None} if first else json.loads(STATE_FILE.read_text())
+    state.setdefault("canais", [])
+    chats += [c for c in state["canais"] if c not in chats]
+    try:
+        announce_new_channels(token, chats, state)
+    except Exception as e:
+        print("Aviso, não consegui procurar canais novos:", e)
     seen = set(state["vistas"])
     queue, failures = [], []
 
