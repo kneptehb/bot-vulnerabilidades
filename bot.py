@@ -3,7 +3,7 @@
 Fontes:
   1. CISA KEV: falhas com exploração confirmada, de qualquer fabricante.
   2. NVD: todas as falhas críticas (nota 9 ou mais), de qualquer produto, e, para os
-     produtos em WATCHED, também as altas (nota 7 ou mais).
+     produtos em WATCHED e HIGH_TOO, também as altas (nota 7 ou mais).
 
 Usa só a biblioteca padrão do Python. Variáveis de ambiente:
   TELEGRAM_TOKEN    token dado pelo @BotFather (obrigatório)
@@ -70,6 +70,9 @@ PLATFORMS = [
                               r"|react|spring|django|java)\b"),
     ("💬 Apps e escritório", r"\b(whatsapp|telegram|signal messenger|zoom|slack|discord|libreoffice|7-zip|winrar|zimbra|roundcube|mitel)\b"),
 ]
+
+# Sistemas em que as falhas altas também contam, além das críticas.
+HIGH_TOO = {"🍎 Apple", "🤖 Android", "🪟 Microsoft", "🐧 Linux", "🧭 Navegadores"}
 
 
 def watched(text):
@@ -445,7 +448,7 @@ def main():
             key = "nvd:" + cve["id"]
             text = nvd_text(cve)
             if (key in seen or "kev:" + cve["id"] in exploited or cve["published"][:10] < oldest
-                    or cve.get("vulnStatus") == "Rejected" or not (nvd_score(cve) >= 9 or watched(text))):
+                    or cve.get("vulnStatus") == "Rejected" or not (nvd_score(cve) >= 9 or watched(text) or platform(text) in HIGH_TOO)):
                 continue
             queue.append((key, nvd_message(cve)))
         nvd_ok = True
@@ -455,7 +458,7 @@ def main():
     if simulate:
         for key, text in queue:
             head = re.sub("<[^>]+>", "", text).split("\n")
-            print("SIMULAÇÃO", key, head[0], "|", head[1])
+            print("SIMULAÇÃO", key, head[0], "|", head[1], "|", head[3][:110])
         return print(f"Simulação: {len(queue)} alerta(s), nada enviado. Avisos: {failures}")
     # Uma falha isolada é normal; avisa o dono quando a fonte falha 3 vezes seguidas.
     counts = state.get("falhas", {})
