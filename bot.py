@@ -2,7 +2,7 @@
 
 Fontes:
   1. CISA KEV: falhas com exploração confirmada, de qualquer fabricante.
-  2. NVD: falhas críticas (nota 9 ou mais) dos produtos em PLATFORMS e, para os
+  2. NVD: todas as falhas críticas (nota 9 ou mais), de qualquer produto, e, para os
      produtos em WATCHED, também as altas (nota 7 ou mais).
 
 Usa só a biblioteca padrão do Python. Variáveis de ambiente:
@@ -30,11 +30,15 @@ KEV_URLS = [
 ]
 NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 FIRST_RUN_DAYS = 2     # na estreia, envia as exploradas dos últimos 2 dias
-MAX_NVD_AGE_DAYS = 30  # ignora CVEs antigas que só foram reeditadas
+MAX_NVD_AGE_DAYS = 90  # ignora CVEs antigas que só foram reeditadas
 MAX_PER_RUN = 40       # o restante sai na próxima execução
 
 # Produtos acompanhados de perto: falhas altas e críticas.
 WATCHED = [
+    ("🔥 Firewall e VPN", r"\b(sonicwall|sonicos|fortinet|forti(?!f|tude|es\b)\w+|palo alto networks|pan-os|globalprotect"
+                        r"|check point|sophos (firewall|xg|utm)|watchguard|fireware|pfsense|opnsense|netscaler|citrix gateway"
+                        r"|ivanti (connect|policy)|big-ip|barracuda|stormshield|zyxel|mikrotik|routeros|juniper|junos"
+                        r"|cisco (asa|firepower|secure firewall|adaptive|ios|ftd|fmc)|openvpn|wireguard)\b"),
     ("📊 Zabbix", r"\bzabbix\b"),
     ("📊 Datadog", r"\bdatadog\b"),
     ("🦅 CrowdStrike", r"\bcrowdstrike\b|\bfalcon sensor\b"),
@@ -42,7 +46,7 @@ WATCHED = [
     ("🖨 Zebra", r"\bzebra (technologies|printers?|scanners?|designer|browser print|setup|z[tdqe]\d)|\bzebradesigner"),
     ("🌐 Microsoft IIS", r"\bIIS\b|\binternet information serv"),
 ]
-# Demais produtos: só falhas críticas. Vale o que aparecer primeiro no texto.
+# Categorias das demais (só críticas; sem categoria, vai como "Outros"). Vale o que aparecer primeiro no texto.
 PLATFORMS = [
     ("🍎 Apple", r"\b(apple|ios|ipados|macos|iphone|ipad|watchos|tvos|visionos)\b"),
     ("🤖 Android", r"\b(android|samsung mobile|qualcomm)\b"),
@@ -72,10 +76,11 @@ def watched(text):
 
 def platform(text):
     # "Cisco IOS" é sistema de roteador, não de iPhone.
+    original = text
     text = re.sub(r"cisco ios( xe| xr)?|\bios x[er]\b", "cisco", text, flags=re.I)
     found = [(m.start(), i, name) for i, (name, pattern) in enumerate(PLATFORMS)
              if (m := re.search(pattern, text, re.I))]
-    return watched(text) or (min(found)[2] if found else None)
+    return watched(original) or (min(found)[2] if found else None)
 
 
 def get_json(url, headers=None, timeout=60):
@@ -222,6 +227,13 @@ def br_date(iso):
 
 # Passos para resolver. A primeira regra que combinar com "fabricante produto" vence.
 STEPS = [
+    (r"^firewall|^sonicwall|^fortinet|^palo alto|^check point|^sophos|^watchguard|^citrix (netscaler|gateway|adc)|^zyxel"
+     r"|^ivanti (connect|policy)|^f5|^juniper|^mikrotik|^cisco (asa|adaptive|firepower|secure firewall|ios)", [
+        "Salve uma cópia da configuração do equipamento.",
+        "Compare a versão do firmware com a corrigida, no link oficial, e atualize (há uma queda rápida da rede).",
+        "Tire da internet o painel de administração; libere só para IPs de confiança.",
+        "Ligue a verificação em duas etapas na VPN e no acesso de administrador.",
+        "Se a falha já é explorada: procure contas e regras estranhas, encerre as sessões e troque as senhas."]),
     (r"^zabbix", [
         "Faça backup do banco de dados do Zabbix.",
         "Atualize servidor, interface web, proxies e agentes para a versão corrigida da sua linha.",
@@ -358,7 +370,7 @@ def nvd_links(cve):
 def nvd_message(cve):
     score = nvd_score(cve)
     level = "🔴 <b>CRÍTICA</b>" if score >= 9 else "🟠 <b>ALTA</b>"
-    return "\n".join([f"{level} | {platform(nvd_text(cve))}",
+    return "\n".join([f"{level} | {platform(nvd_text(cve)) or '🌐 Outros'}",
                       f"<b>{cve['id']}</b>, nota {score} de 10", "",
                       html.escape(cut(nvd_text(cve))),
                       *solution(nvd_product(cve), nvd_links(cve)), "",
@@ -422,7 +434,7 @@ def main():
             key = "nvd:" + cve["id"]
             text = nvd_text(cve)
             if (key in seen or "kev:" + cve["id"] in exploited or cve["published"][:10] < oldest
-                    or cve.get("vulnStatus") == "Rejected" or not (platform(text) if nvd_score(cve) >= 9 else watched(text))):
+                    or cve.get("vulnStatus") == "Rejected" or not (nvd_score(cve) >= 9 or watched(text))):
                 continue
             queue.append((key, nvd_message(cve)))
         nvd_ok = True
@@ -434,6 +446,14 @@ def main():
             head = re.sub("<[^>]+>", "", text).split("\n")
             print("SIMULAÇÃO", key, head[0], "|", head[1])
         return print(f"Simulação: {len(queue)} alerta(s), nada enviado. Avisos: {failures}")
+    # Uma falha isolada é normal; avisa o dono quando a fonte falha 3 vezes seguidas.
+    counts = state.get("falhas", {})
+    state["falhas"] = {f.split(":")[0]: counts.get(f.split(":")[0], 0) + 1 for f in failures}
+    down = [k for k, n in state["falhas"].items() if n == 3]
+    if down:
+        telegram(token, "sendMessage", chat_id=chats[0],
+                 text=f"⚠️ A fonte {' e '.join(down)} falhou 3 vezes seguidas. Sigo tentando; "
+                      "quando voltar, envio o que ficou para trás.")
     sent, broken = 0, {}
     try:
         for key, text in queue[:MAX_PER_RUN]:
