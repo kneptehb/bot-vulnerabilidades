@@ -5,6 +5,10 @@ on:
   schedule:
     - cron: "17 * * * *" # de hora em hora
   workflow_dispatch: # botão para executar na hora
+    inputs:
+      reenviar:
+        description: Quantas das últimas falhas exploradas enviar de novo
+        default: "0"
 
 permissions:
   contents: write
@@ -23,6 +27,7 @@ jobs:
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          REENVIAR: ${{ inputs.reenviar }}
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
       - name: Guardar o que já foi enviado
         if: always()

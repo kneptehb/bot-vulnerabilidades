@@ -119,20 +119,114 @@ def br_date(iso):
     return datetime.fromisoformat(iso[:10]).strftime("%d/%m/%Y")
 
 
+# Passos para resolver. A primeira regra que combinar com "fabricante produto" vence.
+STEPS = [
+    (r"^apple\b", [
+        "iPhone ou iPad: Ajustes › Geral › Atualização de Software.",
+        "Mac: Ajustes do Sistema › Geral › Atualização de Software.",
+        "Instale a versão mais recente e reinicie o aparelho."]),
+    (r"^android\b|^google pixel|^samsung mobile|^qualcomm|^arm\b", [
+        "Se for celular ou tablet Android: Configurações › Sistema › Atualização do sistema (o nome varia por marca).",
+        "Instale a atualização de segurança mais recente e reinicie.",
+        "Não apareceu atualização? O fabricante ainda pode liberar; confira de novo nos próximos dias."]),
+    (r"chromi|^google chrome|microsoft edge", [
+        "Chrome: menu ⋮ › Ajuda › Sobre o Google Chrome. Ele se atualiza sozinho; depois toque em Reiniciar.",
+        "Edge, Brave e Opera usam a mesma base: atualize também.",
+        "No celular, atualize o navegador pela loja de aplicativos."]),
+    (r"^mozilla\b", [
+        "Menu ☰ › Ajuda › Sobre o Firefox (ou Thunderbird).",
+        "Espere baixar a atualização e reinicie o programa."]),
+    (r"^microsoft (internet explorer|silverlight)", [
+        "O produto foi aposentado pela Microsoft: pare de usar e remova, se possível.",
+        "Mantenha o Windows Update em dia."]),
+    (r"^microsoft (exchange|sharepoint|sql server|open management|active directory|azure|configuration manager)", [
+        "É produto de servidor: avise quem cuida da TI.",
+        "Faça backup e instale a correção indicada no link da Microsoft.",
+        "Siga também os passos extras do link, se houver, e verifique sinais de invasão."]),
+    (r"^microsoft (office|word|excel|outlook|powerpoint|access)", [
+        "Abra o Word ou o Excel › Arquivo › Conta › Opções de Atualização › Atualizar Agora.",
+        "Rode também o Windows Update.",
+        "Até atualizar, não abra documentos de origem desconhecida."]),
+    (r"^microsoft (windows|win32k)", [
+        "Iniciar › Configurações › Windows Update › Verificar se há atualizações.",
+        "Instale tudo e reinicie o computador.",
+        "Em servidores, faça backup e teste antes."]),
+    (r"^linux\b", [
+        "Ubuntu ou Debian: <code>sudo apt update &amp;&amp; sudo apt full-upgrade</code>",
+        "Fedora ou Red Hat: <code>sudo dnf upgrade --refresh</code>",
+        "Reinicie para carregar o kernel novo.",
+        "Confirme no site da sua distribuição se a correção já saiu."]),
+    (r"^wordpress\b", [
+        "Faça backup do site.",
+        "No painel: Painel › Atualizações, e atualize WordPress, plugins e temas.",
+        "Se o plugin afetado não tiver correção, desative-o."]),
+]
+GENERIC_STEPS = [
+    "Veja se você ou sua empresa usa esse produto. Se não usa, pode ignorar.",
+    "Confira no link oficial quais versões são afetadas e qual corrige.",
+    "Faça backup e instale a versão corrigida.",
+    "Sem correção disponível? Tire da internet ou pare de usar até ela sair."]
+# Quem registrou a CVE na NVD, quando é o próprio fabricante.
+CNA = {"product-security@apple.com": "Apple", "security@android.com": "Android",
+       "chrome-cve-admin@google.com": "Google Chrome",
+       "416baaa9-dc9f-4396-8d5f-8c081fb06d67": "Linux Kernel"}
+
+
+def solution(product, links, deadline=None, special=None):
+    steps = next((st for pattern, st in STEPS if re.search(pattern, product, re.I)), GENERIC_STEPS)
+    lines = ["", "🛠 <b>COMO RESOLVER</b>"] + [f"{i}. {t}" for i, t in enumerate(steps, 1)]
+    if special:
+        lines += ["", f"❗ A CISA publicou orientação específica: {html.escape(special)}"]
+    if links:
+        lines += ["", "📎 <b>Correção e detalhes oficiais</b>"] + [html.escape(u) for u in links[:2]]
+    if deadline:
+        lines += ["", f"⏰ Prazo dado ao governo dos EUA: {br_date(deadline)}"]
+    return lines
+
+
+def urls(text):
+    return [u.rstrip(".,)") for u in re.findall(r"https?://[^\s;]+", text)]
+
+
 def kev_message(v):
     e = html.escape
     where = platform(f"{v['vendorProject']} {v['product']}") or "🌐 Outros"
+    vendor, product = v["vendorProject"], v["product"]
+    name = product if product.startswith(vendor) else f"{vendor} {product}"
     lines = [f"🚨 <b>EXPLORADA EM ATAQUES</b> | {where}",
-             f"<b>{e(v['vendorProject'])} {e(v['product'])}</b>",
+             f"<b>{e(name)}</b>",
              f"{v['cveID']}, incluída em {br_date(v['dateAdded'])}", "",
              e(cut(v["shortDescription"]))]
     if v.get("knownRansomwareCampaignUse") == "Known":
         lines += ["", "⚠️ Usada em ataques de ransomware"]
-    return "\n".join(lines + ["", f"https://nvd.nist.gov/vuln/detail/{v['cveID']}"])
+    found = urls(v.get("notes", ""))
+    links = [u for u in found if "nvd.nist.gov" not in u and "cisa.gov" not in u]
+    # O texto padrão da CISA começa com "Apply"; o resto são casos especiais.
+    action = v.get("requiredAction", "")
+    special = None
+    if not action.startswith("Apply"):
+        special = next((u for u in urls(action) + found if "cisa.gov" in u and "bod-" not in u), None)
+    lines += solution(f"{v['vendorProject']} {v['product']}", links, v.get("dueDate"), special)
+    return "\n".join(lines + ["", f"🔎 https://nvd.nist.gov/vuln/detail/{v['cveID']}"])
 
 
 def nvd_text(cve):
     return next((d["value"] for d in cve["descriptions"] if d["lang"] == "en"), "")
+
+
+def nvd_product(cve):
+    source, text = cve.get("sourceIdentifier", ""), nvd_text(cve)
+    if source == "secure@microsoft.com":
+        m = re.search(r"windows|win32k|office|word|excel|outlook|powerpoint|exchange|sharepoint|sql server|azure"
+                      r"|active directory|edge", text, re.I)
+        return f"Microsoft {m[0]}" if m else "Microsoft"
+    return CNA.get(source, "")  # programa de terceiros: passos gerais
+
+
+def nvd_links(cve):
+    refs = cve.get("references", [])
+    good = [r["url"] for tag in ("Vendor Advisory", "Patch") for r in refs if tag in r.get("tags", [])]
+    return list(dict.fromkeys(good or [r["url"] for r in refs]))
 
 
 def nvd_message(cve):
@@ -140,8 +234,9 @@ def nvd_message(cve):
     scores = [m["cvssData"]["baseScore"] for k in ("cvssMetricV31", "cvssMetricV30") for m in metrics.get(k, [])]
     return "\n".join([f"🔴 <b>CRÍTICA</b> | {platform(nvd_text(cve))}",
                       f"<b>{cve['id']}</b>, nota {max(scores, default='?')} de 10", "",
-                      html.escape(cut(nvd_text(cve))), "",
-                      f"https://nvd.nist.gov/vuln/detail/{cve['id']}"])
+                      html.escape(cut(nvd_text(cve))),
+                      *solution(nvd_product(cve), nvd_links(cve)), "",
+                      f"🔎 https://nvd.nist.gov/vuln/detail/{cve['id']}"])
 
 
 def main():
@@ -160,9 +255,12 @@ def main():
 
     try:
         limit = (now - timedelta(days=FIRST_RUN_DAYS)).date().isoformat()
-        for v in sorted(fetch_kev(), key=lambda v: v["dateAdded"]):
+        catalog = sorted(fetch_kev(), key=lambda v: v["dateAdded"])
+        again = int(os.environ.get("REENVIAR") or 0)
+        resend = {v["cveID"] for v in catalog[-again:]} if again > 0 else set()
+        for v in catalog:
             key = "kev:" + v["cveID"]
-            if key in seen:
+            if key in seen and v["cveID"] not in resend:
                 continue
             if first and v["dateAdded"] < limit:
                 seen.add(key)
