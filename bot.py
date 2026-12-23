@@ -101,8 +101,12 @@ def telegram(token, method, **params):
             body = json.loads(e.read() or b"{}")
             if e.code != 429:
                 raise RuntimeError(f"Telegram recusou {method}: {body.get('description', e.code)}") from None
+            error = "pediu para esperar várias vezes seguidas"
             time.sleep(body.get("parameters", {}).get("retry_after", 5) + 1)
-    raise RuntimeError("Telegram pediu para esperar várias vezes seguidas")
+        except OSError as e:  # tropeço de rede
+            error = f"não respondeu ({type(e).__name__})"
+            time.sleep(5)
+    raise RuntimeError(f"Telegram {error}")
 
 
 def reply_chat_ids(token, wait=180):
@@ -462,19 +466,37 @@ def main():
                  text=f"⚠️ A fonte {' e '.join(down)} falhou 3 vezes seguidas. Sigo tentando; "
                       "quando voltar, envio o que ficou para trás.")
     sent, broken = 0, {}
+    pending = {c: q for c, q in state.get("pendentes", {}).items() if c in chats and q}
+    already_late = set(pending)
+
+    def send(chat, text, quiet):
+        return telegram(token, "sendMessage", chat_id=chat, text=text, parse_mode="HTML",
+                        disable_web_page_preview="true", disable_notification="true" if quiet else "false")
+
     try:
+        for chat in list(pending):  # primeiro, o que ficou devendo a cada canal
+            for n in range(min(len(pending[chat]), MAX_PER_RUN)):
+                try:
+                    send(chat, pending[chat][0], n > 0)
+                except Exception as e:
+                    broken[chat] = str(e)
+                    break
+                pending[chat].pop(0)
+                time.sleep(3.1)
         for key, text in queue[:MAX_PER_RUN]:
-            quiet = "true" if sent else "false"  # só o primeiro da leva toca
             for i, chat in enumerate(chats):
-                if chat in broken:
+                if chat in broken or pending.get(chat):
+                    pending.setdefault(chat, []).append(text)
                     continue
                 try:
-                    telegram(token, "sendMessage", chat_id=chat, text=text, parse_mode="HTML",
-                             disable_web_page_preview="true", disable_notification=quiet)
+                    message = send(chat, text, sent > 0)
+                    if i and not sent:
+                        print("Número da 1ª mensagem no canal:", (message or {}).get("message_id"))
                 except Exception as e:
                     if i == 0:
                         raise
-                    broken[chat] = str(e)  # um canal com problema não impede os outros
+                    broken[chat] = str(e)  # guarda e tenta na próxima rodada
+                    pending.setdefault(chat, []).append(text)
             seen.add(key)
             sent += 1
             time.sleep(3.1)  # o Telegram limita as mensagens por minuto em cada canal
@@ -485,16 +507,22 @@ def main():
         elif not state["nvd_desde"]:
             state["nvd_desde"] = (now - timedelta(days=1)).isoformat()
         state["vistas"] = sorted(seen)
+        state["pendentes"] = {c: q[-300:] for c, q in pending.items() if q}
         STATE_FILE.write_text(json.dumps(state, indent=0))
 
     print(f"{sent} alerta(s) enviado(s), {len(queue) - sent} na fila.")
     for f in failures:
         print("Aviso, fonte indisponível:", f)
-    if broken:
+    for chat, q in state["pendentes"].items():
+        print(f"{len(q)} mensagem(ns) aguardando um canal.")
+    for error in broken.values():
+        print("Motivo da falha no canal:", error)
+    new = {c: e for c, e in broken.items() if c not in already_late}  # avisa uma vez só
+    if new:
         telegram(token, "sendMessage", chat_id=chats[0],
-                 text="⚠️ Não consegui enviar para:\n" + "\n".join(f"{c}: {e}" for c, e in broken.items()))
-        print(f"{len(broken)} destino(s) com falha.")
-    if len(failures) == 2 or broken:
+                 text="⚠️ Não consegui enviar para um canal. Guardei os alertas e tento de novo na próxima rodada.\n"
+                      + "\n".join(f"{c}: {e}" for c, e in new.items()))
+    if len(failures) == 2 or new:
         sys.exit(1)
 
 
