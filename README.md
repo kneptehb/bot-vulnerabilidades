@@ -83,10 +83,43 @@ flowchart LR
    | `NVD_API_KEY` | Não | Chave da NVD, para consultas mais rápidas |
 
 3. Em **Actions › Alertas de vulnerabilidades**, clique em **Run workflow**.
-4. Para rodar sozinho, crie no cron-job.org uma tarefa a cada 30 minutos: `POST` para `/repos/kneptehb/bot-vulnerabilidades/actions/workflows/alertas.yml/dispatches`, em `api.github.com`, com o corpo `{"ref":"main"}` e uma chave do GitHub limitada a este repositório, com a permissão **Actions: Read and write**.
+4. Para rodar sozinho a cada 30 minutos, siga [Agendamento com o cron-job.org](#agendamento-com-o-cron-joborg).
 
 > [!WARNING]
 > Nunca grave o token no código. Se ele vazar, gere outro com `/revoke` no BotFather e atualize o segredo.
+
+## Agendamento com o cron-job.org
+
+O agendamento do próprio GitHub (`schedule`) pode atrasar ou não disparar. Por isso, quem inicia o bot é o [cron-job.org](https://cron-job.org), que é gratuito.
+
+**1. Crie uma chave no GitHub**, em [Fine-grained tokens](https://github.com/settings/personal-access-tokens/new):
+
+- **Repository access:** Only select repositories, somente o repositório do bot
+- **Permissions:** Actions, em *Read and write*, e nada mais
+- **Expiration:** anote a data, porque o bot para quando a chave vence
+
+**2. Crie a tarefa no cron-job.org**, trocando `SEU_USUARIO`, `SEU_REPOSITORIO` e `SUA_CHAVE`:
+
+| Campo | Valor |
+|---|---|
+| URL | `https://api.github.com/repos/SEU_USUARIO/SEU_REPOSITORIO/actions/workflows/alertas.yml/dispatches` |
+| Schedule | A cada 30 minutos |
+| Request method | `POST` |
+| Header `Authorization` | `Bearer SUA_CHAVE` |
+| Header `Accept` | `application/vnd.github+json` |
+| Request body | `{"ref":"main"}` |
+
+**3. Clique em Test run e depois salve.** O teste não salva a tarefa.
+
+| Resposta | Significado |
+|---|---|
+| `200` ou `204` | Funcionou; a execução aparece em **Actions** |
+| `401` | Chave errada ou vencida, ou falta `Bearer` e um espaço antes dela |
+| `403` | A chave não tem a permissão **Actions: Read and write** |
+| `404` | URL errada ou repositório não incluído na chave |
+
+> [!WARNING]
+> A chave funciona como uma senha. Cole só no cron-job.org, nunca no código nem em prints.
 
 ## Uso
 
