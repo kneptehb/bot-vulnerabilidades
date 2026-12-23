@@ -39,6 +39,8 @@ WATCHED = [
                         r"|check point|sophos (firewall|xg|utm)|watchguard|fireware|pfsense|opnsense|netscaler|citrix gateway"
                         r"|ivanti (connect|policy)|big-ip|barracuda|stormshield|zyxel|mikrotik|routeros|juniper|junos"
                         r"|cisco (asa|firepower|secure firewall|adaptive|ios|ftd|fmc)|openvpn|wireguard)\b"),
+    ("💾 Backup", r"\b(veeam|acronis|commvault|veritas|netbackup|backup exec|arcserve|rubrik|cohesity|nakivo|bacula|bareos"
+                 r"|unitrends|networker|avamar|data domain|spectrum protect|zerto|altaro|synology|qnap|truenas|duplicati|urbackup)\b"),
     ("📊 Zabbix", r"\bzabbix\b"),
     ("📊 Datadog", r"\bdatadog\b"),
     ("🦅 CrowdStrike", r"\bcrowdstrike\b|\bfalcon sensor\b"),
@@ -61,9 +63,9 @@ PLATFORMS = [
     ("☁️ Servidores e nuvem", r"\b(vmware|vcenter|esxi|proxmox|hyper-v|docker|kubernetes|openshift|rancher|nginx|apache|tomcat"
                              r"|oracle|weblogic|sap|postgresql|mysql|mariadb|mongodb|redis|elasticsearch|kibana|grafana"
                              r"|prometheus|jenkins|gitlab|github|bitbucket|jira|confluence|ansible|terraform|hashicorp"
-                             r"|veeam|acronis|commvault|veritas|solarwinds|manageengine|nagios|prtg|n-able|connectwise"
+                             r"|solarwinds|manageengine|nagios|prtg|n-able|connectwise"
                              r"|teamviewer|anydesk|screenconnect|cpanel|plesk|webmin|amazon|aws|azure|google cloud|cloudflare"
-                             r"|servicenow|salesforce|dell|hpe|lenovo|ibm|synology|qnap|totvs)\b"),
+                             r"|servicenow|salesforce|dell|hpe|lenovo|ibm|totvs)\b"),
     ("🧩 Sites e programação", r"\b(wordpress|woocommerce|elementor|drupal|joomla|magento|adobe|php|laravel|node\.js|next\.js"
                               r"|react|spring|django|java)\b"),
     ("💬 Apps e escritório", r"\b(whatsapp|telegram|signal messenger|zoom|slack|discord|libreoffice|7-zip|winrar|zimbra|roundcube|mitel)\b"),
@@ -234,6 +236,11 @@ STEPS = [
         "Tire da internet o painel de administração; libere só para IPs de confiança.",
         "Ligue a verificação em duas etapas na VPN e no acesso de administrador.",
         "Se a falha já é explorada: procure contas e regras estranhas, encerre as sessões e troque as senhas."]),
+    (r"^backup|^(veeam|acronis|commvault|veritas|arcserve|rubrik|cohesity|nakivo|synology|qnap)\b", [
+        "Confira a versão instalada e compare com a corrigida, no link oficial.",
+        "Guarde uma cópia da configuração e uma cópia dos backups fora da rede.",
+        "Instale a versão corrigida e teste um backup e uma restauração.",
+        "Não deixe o console de backup aberto para a internet."]),
     (r"^zabbix", [
         "Faça backup do banco de dados do Zabbix.",
         "Atualize servidor, interface web, proxies e agentes para a versão corrigida da sua linha.",
@@ -457,12 +464,13 @@ def main():
     sent, broken = 0, {}
     try:
         for key, text in queue[:MAX_PER_RUN]:
+            quiet = "true" if sent else "false"  # só o primeiro da leva toca
             for i, chat in enumerate(chats):
                 if chat in broken:
                     continue
                 try:
                     telegram(token, "sendMessage", chat_id=chat, text=text, parse_mode="HTML",
-                             disable_web_page_preview="true")
+                             disable_web_page_preview="true", disable_notification=quiet)
                 except Exception as e:
                     if i == 0:
                         raise
