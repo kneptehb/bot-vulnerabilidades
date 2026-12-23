@@ -1,0 +1,19 @@
+name: Sonda de fontes
+on:
+  push:
+    branches: [sonda-fontes]
+permissions:
+  contents: read
+jobs:
+  sonda:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          get() { echo "@@ $1"; curl -sL -m 40 -A "Mozilla/5.0 bot-vulnerabilidades" -o o.txt -w "%{http_code} %{size_download} %{content_type} %{url_effective}\n" "$1"; }
+          get https://support.apple.com/en-us/100100; grep -o '<tr.\{0,900\}' o.txt | head -4 | cut -c1-900; python3 -c "
+          import re;t=open('o.txt').read();i=t.find('27.3.1');print(t[max(0,i-500):i+900])"
+          get https://source.android.com/docs/security/bulletin; grep -o 'href="[^"]*bulletin/20[^"]*"' o.txt | sort -u | tail -8; grep -oi 'december 2026.\{0,300\}' o.txt | head -2
+          for m in 2026-12-01 2026-11-01; do get https://source.android.com/docs/security/bulletin/2026/$m; grep -o '<title>.*' o.txt | head -1; done
+          get https://ubuntu.com/security/notices/rss.xml; head -c 1800 o.txt; echo
+          get https://www.debian.org/security/dsa; head -c 1500 o.txt; echo
+          get https://www.debian.org/security/dsa-long; head -c 1800 o.txt; echo
