@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/capa.png" alt="Bot de Vulnerabilidades: alertas de segurança do mundo todo, no Telegram" width="100%">
+  <img src="docs/capa.png" alt="Bot de Vulnerabilidades: alertas de segurança do mundo todo, no Telegram. Criado por @kneptehb" width="100%">
 </p>
 
 <p align="center">
@@ -117,3 +117,7 @@ flowchart LR
 - Uma falha ainda sem nota na NVD só gera alerta se já for explorada ou constar de um aviso dos fabricantes acima.
 - As descrições das falhas chegam em inglês, como na fonte.
 - Os passos de solução são orientações gerais. Vale sempre o que diz o link oficial.
+
+## Autor
+
+Criado por [@kneptehb](https://github.com/kneptehb).
