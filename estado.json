@@ -2110,6 +2110,7 @@
 "of:USN-9923-1",
 "of:USN-9924-1",
 "of:USN-9925-1",
+"of:USN-9926-1",
 "of:android:2026-12",
 "of:https://support.apple.com/en-us/150141",
 "of:https://support.apple.com/en-us/150142",
@@ -2137,7 +2138,7 @@
 "of:https://support.apple.com/en-us/150294",
 "of:https://support.apple.com/en-us/150298"
 ],
-"nvd_desde": "2026-12-25T12:00:31.374216+00:00",
+"nvd_desde": "2026-12-25T12:30:30.682833+00:00",
 "canais": [
 "-1005947563268"
 ],
