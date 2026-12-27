@@ -2070,6 +2070,7 @@
 "nvd:CVE-2026-160131",
 "nvd:CVE-2026-160176",
 "nvd:CVE-2026-160180",
+"nvd:CVE-2026-160185",
 "nvd:CVE-2026-160189",
 "nvd:CVE-2026-160190",
 "nvd:CVE-2026-160191",
@@ -2169,12 +2170,10 @@
 "of:https://support.apple.com/en-us/150294",
 "of:https://support.apple.com/en-us/150298"
 ],
-"nvd_desde": "2026-12-27T15:00:32.670516+00:00",
+"nvd_desde": "2026-12-27T15:30:26.641939+00:00",
 "canais": [
 "-1005947563268"
 ],
-"falhas": {
-"Debian": 1
-},
+"falhas": {},
 "pendentes": {}
 }
