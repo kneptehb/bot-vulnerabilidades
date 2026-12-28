@@ -2196,10 +2196,12 @@
 "of:https://support.apple.com/en-us/150294",
 "of:https://support.apple.com/en-us/150298"
 ],
-"nvd_desde": "2026-12-28T15:30:43.458705+00:00",
+"nvd_desde": "2026-12-28T16:00:36.131479+00:00",
 "canais": [
 "-1005947563268"
 ],
-"falhas": {},
+"falhas": {
+"Debian": 1
+},
 "pendentes": {}
 }
