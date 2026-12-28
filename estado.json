@@ -2192,6 +2192,8 @@
 "canais": [
 "-1005947563268"
 ],
-"falhas": {},
+"falhas": {
+"NVD": 1
+},
 "pendentes": {}
 }
