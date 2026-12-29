@@ -2134,6 +2134,7 @@
 "nvd:CVE-2026-161347",
 "nvd:CVE-2026-161355",
 "nvd:CVE-2026-161356",
+"nvd:CVE-2026-161469",
 "nvd:CVE-2026-16820",
 "nvd:CVE-2026-16995",
 "nvd:CVE-2026-17205",
@@ -2198,6 +2199,7 @@
 "of:USN-9929-1",
 "of:USN-9930-1",
 "of:USN-9931-1",
+"of:USN-9932-1",
 "of:android:2026-12",
 "of:https://support.apple.com/en-us/150141",
 "of:https://support.apple.com/en-us/150142",
@@ -2225,7 +2227,7 @@
 "of:https://support.apple.com/en-us/150294",
 "of:https://support.apple.com/en-us/150298"
 ],
-"nvd_desde": "2026-12-29T09:00:36.627033+00:00",
+"nvd_desde": "2026-12-29T09:30:34.496200+00:00",
 "canais": [
 "-1005947563268"
 ],
