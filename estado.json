@@ -2197,6 +2197,7 @@
 "of:DSA-6735-1",
 "of:DSA-6736-1",
 "of:DSA-6737-1",
+"of:DSA-6738-1",
 "of:USN-8171-2",
 "of:USN-9064-3",
 "of:USN-9782-2",
@@ -2267,7 +2268,7 @@
 "of:https://support.apple.com/en-us/150294",
 "of:https://support.apple.com/en-us/150298"
 ],
-"nvd_desde": "2026-12-29T23:30:27.137046+00:00",
+"nvd_desde": "2026-12-30T00:00:33.744692+00:00",
 "canais": [
 "-1005947563268"
 ],
