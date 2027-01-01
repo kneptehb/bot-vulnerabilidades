@@ -2289,6 +2289,8 @@
 "nvd:CVE-2026-163741",
 "nvd:CVE-2026-163743",
 "nvd:CVE-2026-163768",
+"nvd:CVE-2026-163891",
+"nvd:CVE-2026-163905",
 "nvd:CVE-2026-16820",
 "nvd:CVE-2026-16995",
 "nvd:CVE-2026-17205",
@@ -2310,6 +2312,7 @@
 "nvd:CVE-2026-94182",
 "nvd:CVE-2026-95792",
 "nvd:CVE-2026-98118",
+"nvd:CVE-2027-26739",
 "of:DSA-6723-1",
 "of:DSA-6724-1",
 "of:DSA-6725-1",
@@ -2412,10 +2415,12 @@
 "of:https://support.apple.com/en-us/150294",
 "of:https://support.apple.com/en-us/150298"
 ],
-"nvd_desde": "2027-01-01T15:00:29.818652+00:00",
+"nvd_desde": "2027-01-01T15:30:45.219716+00:00",
 "canais": [
 "-1005947563268"
 ],
-"falhas": {},
+"falhas": {
+"Debian": 1
+},
 "pendentes": {}
 }
