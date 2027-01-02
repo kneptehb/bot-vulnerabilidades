@@ -2292,6 +2292,7 @@
 "nvd:CVE-2026-163768",
 "nvd:CVE-2026-163799",
 "nvd:CVE-2026-163802",
+"nvd:CVE-2026-163814",
 "nvd:CVE-2026-163891",
 "nvd:CVE-2026-163905",
 "nvd:CVE-2026-163919",
@@ -2429,12 +2430,10 @@
 "of:https://support.apple.com/en-us/150294",
 "of:https://support.apple.com/en-us/150298"
 ],
-"nvd_desde": "2027-01-02T06:00:27.924594+00:00",
+"nvd_desde": "2027-01-02T07:00:27.708893+00:00",
 "canais": [
 "-1005947563268"
 ],
-"falhas": {
-"NVD": 1
-},
+"falhas": {},
 "pendentes": {}
 }
