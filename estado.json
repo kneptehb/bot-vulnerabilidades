@@ -2429,12 +2429,10 @@
 "of:https://support.apple.com/en-us/150294",
 "of:https://support.apple.com/en-us/150298"
 ],
-"nvd_desde": "2027-01-02T03:30:26.327476+00:00",
+"nvd_desde": "2027-01-02T04:30:23.714149+00:00",
 "canais": [
 "-1005947563268"
 ],
-"falhas": {
-"NVD": 1
-},
+"falhas": {},
 "pendentes": {}
 }
